@@ -110,6 +110,12 @@ int main(int argc, char** argv) {
         expect(has(im.candidates(), "送る"), "おくる offers 送る (okurigana)");
         im.cancel();
 
+        type(im, "okutta");
+        std::printf("      okutta -> %s
+", join(im.candidates()).c_str());
+        expect(has(im.candidates(), "送った"), "おくった offers 送った (っ okurigana)");
+        im.cancel();
+
         type(im, "kitte");
         expect(im.preedit() == "きって", "kitte types きって (っ)");
         im.cancel();

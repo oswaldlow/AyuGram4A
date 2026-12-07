@@ -399,6 +399,9 @@ class JapaneseEngine final : public Engine {
             if (kana_.size() >= 2) {
                 for (std::size_t tail = 1; tail <= 2 && tail < kana_.size(); ++tail) {
                     const std::size_t stem = kana_.size() - tail;
+                    // Two kana of okurigana only when the first is っ
+                    // (送った); other splits like お|くる are noise.
+                    if (tail == 2 && kana_[stem] != 0x3063) continue;
                     const char c = okuri_consonant(kana_[stem]);
                     if (c == 0) continue;
                     std::string key = utf8::encode(kana_, 0, stem);
