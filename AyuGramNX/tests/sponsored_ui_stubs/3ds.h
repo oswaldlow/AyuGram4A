@@ -1,0 +1,8 @@
+#pragma once
+#include <cstdint>
+using u32=std::uint32_t;
+using u16=std::uint16_t;
+struct touchPosition { u16 px=0,py=0; };
+enum : u32 { KEY_A=1,KEY_B=2,KEY_X=4,KEY_Y=8,KEY_SELECT=16,KEY_START=32,KEY_TOUCH=64,
+KEY_DUP=128,KEY_DDOWN=256,KEY_DLEFT=512,KEY_DRIGHT=1024,KEY_CPAD_UP=2048,KEY_CPAD_DOWN=4096,
+KEY_CPAD_LEFT=8192,KEY_CPAD_RIGHT=16384,KEY_L=32768,KEY_R=65536 };

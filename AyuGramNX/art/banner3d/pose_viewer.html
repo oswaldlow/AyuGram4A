@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AAhead — положение самолётика</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101216;color:#f3eee5;font:14px system-ui,sans-serif}main{max-width:1320px;margin:auto;padding:24px}.eyebrow{color:#ff6659;font-size:10px;font-weight:750;letter-spacing:.18em}h1{margin:8px 0;font-size:28px;letter-spacing:-.045em;font-weight:650}.sub{color:#a5aab3;margin:0 0 18px;font-size:13px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start}.stage{position:relative;overflow:hidden;border-radius:18px;background:#e8ebef;display:grid;place-items:center;touch-action:none}canvas{width:100%;aspect-ratio:5/3;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}.angle{position:absolute;left:18px;top:16px;font:11px ui-monospace,monospace;color:#656d78;pointer-events:none}.guide{position:absolute;left:15.5%;top:29.1667%;width:69%;height:58.333%;border:1px dashed #71809360;pointer-events:none;display:none}.guide.on{display:block}.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.bar input{flex:1;min-width:90px}.panel{background:#1b1f26;border:1px solid #2c323c;border-radius:18px;padding:16px}h2{font-size:14px;margin:0 0 12px}.section{border-top:1px solid #343a45;margin-top:15px;padding-top:13px}.section h2{color:#b8bfca;font-size:12px;font-weight:600}.row{display:grid;grid-template-columns:24px 1fr 44px;align-items:center;gap:8px;margin:10px 0}.row input{min-width:0;width:100%;margin:0}.row output{text-align:right;font:11px ui-monospace,monospace;color:#bdc5d0}.row label{font-size:12px;font-weight:650}.x{color:#ff786b}.y{color:#7bd7ad}.z{color:#7faeff}button,select{font:inherit;color:#e9eaf0;border:1px solid #3c414b;border-radius:9px;background:#242830;padding:9px 12px;cursor:pointer}button:hover{background:#343942}button.active{border-color:#ff6456;background:#532820;color:#ffdbd1}input{accent-color:#f4473b}a{color:#e5cba2;text-decoration:none}.help{color:#929ba8;font-size:11px;line-height:1.55;margin:10px 0 0}.actions{display:flex;gap:8px;margin-top:16px}.actions button{font-size:12px;flex:1}.save{background:#da4035;border-color:#da4035;color:white}.save:hover{background:#ef5146}.status{display:block;color:#b9c4d1;font-size:11px;min-height:17px;margin-top:12px}.error{color:#ff6b5e}footer{border-top:1px solid #292d35;padding-top:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:11px;color:#8f969f}.files{margin-left:auto;display:flex;gap:16px}.modebar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}.modebar button{font-size:12px}.small{font-size:11px;color:#8993a2}.viewlabel{color:#a2aab7;font-size:12px}.toggle{font-size:12px;display:flex;align-items:center;gap:5px}@media(max-width:850px){.layout{grid-template-columns:1fr}main{padding:18px}.panel{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.section{border:0;margin:0;padding:0}.panel>.actions,.panel>.status,.panel>.help{grid-column:1/-1}h1{font-size:25px}}@media(max-width:470px){.panel{display:block}.section{margin-top:15px}button,select{padding:8px}.files{margin-left:0}}
+</style>
+<main><div class="eyebrow">AAHEAD / HOME MENU</div><h1>Покрути самолётик.</h1>
+<p class="sub">Перетаскивай мышью. Shift — перемещение, колесо — ближе / дальше. Основание остаётся на месте.</p>
+<div class="layout"><div>
+<div class="modebar"><button id="rotate" class="active" aria-pressed="true">Вращать самолётик</button><button id="move" aria-pressed="false">Двигать самолётик</button><select id="quality" aria-label="Качество изображения"><option value="1200">Чёткое 3D</option><option value="400">Пиксели 3DS · 400 × 240</option></select></div>
+<div class="stage" id="stage"><div class="angle" id="angle">ВИД 000°</div><div class="guide" id="guide"></div><canvas id="view" width="1200" height="720" aria-label="Самолётик: перетаскивание вращает, Shift перемещает"></canvas></div>
+<div class="bar"><span class="viewlabel">Весь баннер</span><button id="play">Автооборот</button><input aria-label="Ракурс всего баннера" id="yaw" type="range" min="0" max="360" step="1" value="0"><button id="front">Спереди</button><button id="background">Тёмный фон</button></div>
+<div class="bar"><label class="toggle"><input id="frameguide" type="checkbox">Рамка HOME Menu</label><span class="small">«Чёткое 3D» показывает форму; режим 3DS — сетку пикселей.</span></div>
+</div><aside class="panel"><div><h2>Вращение самолётика</h2>
+<div class="row"><label class="x" for="rx">X</label><input id="rx" aria-label="Поворот самолётика X" type="range" min="-180" max="180" step="1" value="0"><output id="rx-out">0°</output></div>
+<div class="row"><label class="y" for="ry">Y</label><input id="ry" aria-label="Поворот самолётика Y" type="range" min="-180" max="180" step="1" value="0"><output id="ry-out">0°</output></div>
+<div class="row"><label class="z" for="rz">Z</label><input id="rz" aria-label="Поворот самолётика Z" type="range" min="-180" max="180" step="1" value="0"><output id="rz-out">0°</output></div></div>
+<div class="section"><h2>Положение самолётика</h2>
+<div class="row"><label class="x" for="tx">X</label><input id="tx" aria-label="Положение самолётика X" type="range" min="-10" max="10" step="0.1" value="0"><output id="tx-out">0.0</output></div>
+<div class="row"><label class="y" for="ty">Y</label><input id="ty" aria-label="Положение самолётика Y" type="range" min="-10" max="10" step="0.1" value="0"><output id="ty-out">0.0</output></div>
+<div class="row"><label class="z" for="tz">Z</label><input id="tz" aria-label="Положение самолётика Z" type="range" min="-10" max="10" step="0.1" value="0"><output id="tz-out">0.0</output></div></div>
+<div class="section"><h2>Размер</h2><div class="row"><label for="scale">×</label><input id="scale" aria-label="Размер самолётика" type="range" min="0.35" max="1.8" step="0.01" value="1"><output id="scale-out">1.00</output></div></div>
+<div class="actions"><button id="reset">Сбросить позу</button><button id="save" class="save">Скачать позу</button></div><output id="pose-status" class="status">Поза исходного баннера</output>
+<p class="help">Выбранная поза уже применена к баннеру и тестовой CIA. Здесь можно продолжить правки; они сохраняются в этом браузере. «Сбросить позу» вернёт к применённому варианту.</p></aside></div>
+<footer><span id="status">Загрузка модели…</span><div class="files"><a href="AAhead-Banner-Test.cia">Тестовая CIA ↗</a><a href="AAhead-banner3d.cgfx">CGFX ↗</a><a href="AAhead-banner3d.bnr">BNR ↗</a></div></footer>
+</main>
+<script id="scene-data" type="application/json">__SCENE_DATA__</script>
+<script>
+const scene=JSON.parse(document.getElementById('scene-data').textContent),$=id=>document.getElementById(id);
+const canvas=$('view'),gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:true});
+function compile(type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
+try{
+ if(!gl)throw Error('WebGL недоступен');
+ const program=gl.createProgram();
+ gl.attachShader(program,compile(gl.VERTEX_SHADER,`attribute vec3 p,n,c;uniform float yaw,isPlane,planeScale;uniform mat3 planeRotation;uniform vec3 pivot,planeOffset;varying vec3 N,P,C;void main(){float a=cos(yaw),b=sin(yaw);mat3 R=mat3(a,0.,-b,0.,1.,0.,b,0.,a);vec3 q=p,m=n;if(isPlane>.5){q=planeRotation*((p-pivot)*planeScale)+pivot+planeOffset;m=planeRotation*n;}P=R*q;N=R*m;C=c;vec3 v=P-vec3(0.,1.,44.786);float near=26.5,far=1000.;gl_Position=vec4(v.x/(.2679491924*1.66666667),v.y/.2679491924,-(far+near)/(far-near)*v.z-2.*far*near/(far-near),-v.z);}`));
+ gl.attachShader(program,compile(gl.FRAGMENT_SHADER,`precision highp float;varying vec3 N,P,C;uniform vec3 ambient,diffuse,specular,weight,L,La,Ld,Ls;uniform float exponent;void main(){vec3 n=normalize(N),v=normalize(vec3(0.,1.,44.786)-P),h=normalize(v+L);float d=max(0.,dot(n,L));float s=pow(max(0.,dot(n,h)),exponent);gl_FragColor=vec4(clamp(C*(ambient*La+diffuse*Ld*d)+s*specular*weight*Ls,0.,1.),1.);}`));
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+ const attrs=Object.fromEntries(['p','n','c'].map(k=>[k,gl.getAttribLocation(program,k)]));
+ const uniforms=Object.fromEntries(['yaw','isPlane','planeScale','planeRotation','pivot','planeOffset','ambient','diffuse','specular','weight','L','La','Ld','Ls','exponent'].map(k=>[k,gl.getUniformLocation(program,k)]));
+ function buffer(values,type=gl.ARRAY_BUFFER){const b=gl.createBuffer();gl.bindBuffer(type,b);gl.bufferData(type,values,gl.STATIC_DRAW);return b}
+ const planePoints=scene.meshes.filter(m=>m.material.name.startsWith('paper_')).flatMap(m=>m.positions);
+ if(!planePoints.length)throw Error('В модели нет отдельного самолётика');
+ const pivot=[0,1,2].map(i=>(Math.min(...planePoints.map(p=>p[i]))+Math.max(...planePoints.map(p=>p[i])))/2);
+ const meshes=scene.meshes.map(m=>({plane:m.material.name.startsWith('paper_'),material:m.material,p:buffer(new Float32Array(m.positions.flat())),n:buffer(new Float32Array(m.normals.flat())),c:buffer(new Float32Array(m.colors.flat())),indices:buffer(new Uint16Array(m.triangles.flat()),gl.ELEMENT_ARRAY_BUFFER),count:m.triangles.length*3}));
+ const light=scene.lights[0],norm=Math.hypot(...light.direction),vec=(k,v)=>gl.uniform3fv(uniforms[k],v);
+ vec('L',light.direction.map(x=>-x/norm));vec('La',light.ambient);vec('Ld',light.diffuse);vec('Ls',light.specular);vec('pivot',pivot);
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+ const defaults={rx:0,ry:0,rz:0,tx:0,ty:0,tz:0,scale:1};let pose={...defaults};
+ let geometryHash=2166136261;for(const ch of JSON.stringify(planePoints))geometryHash=Math.imul(geometryHash^ch.charCodeAt(0),16777619);
+ const storageKey='AAhead-plane-pose-'+(geometryHash>>>0).toString(16);
+ try{const stored=JSON.parse(localStorage.getItem(storageKey));if(stored)for(const k in defaults)if(Number.isFinite(stored[k]))pose[k]=stored[k]}catch{}
+ let yaw=0,playing=false,dark=false,last=0,mode='rotate',pointer=null;
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrap=v=>((v+180)%360+360)%360-180;
+ function pause(){playing=false;$('play').textContent='Автооборот'}
+ function sync(save=true){for(const k in pose){const input=$(k);pose[k]=clamp(pose[k],+input.min,+input.max);input.value=pose[k];$(k+'-out').textContent=k.startsWith('r')?Math.round(pose[k])+'°':pose[k].toFixed(k==='scale'?2:1)}
+  $('pose-status').textContent=Object.keys(pose).every(k=>pose[k]===defaults[k])?'Выбранная поза · применена к баннеру':'Новые правки · сохранены в браузере';
+  if(save)try{localStorage.setItem(storageKey,JSON.stringify(pose))}catch{}
+ }
+ for(const k in pose)$(k).oninput=e=>{pause();pose[k]=+e.target.value;sync()};sync(false);
+ function setMode(next){mode=next;for(const k of ['rotate','move']){$(k).classList.toggle('active',k===mode);$(k).setAttribute('aria-pressed',String(k===mode))}canvas.style.cursor=mode==='move'?'move':'grab'}
+ $('rotate').onclick=()=>setMode('rotate');$('move').onclick=()=>setMode('move');
+ $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Пауза':'Автооборот'};
+ $('yaw').oninput=e=>{pause();yaw=+e.target.value};$('front').onclick=()=>{pause();yaw=0};
+ $('reset').onclick=()=>{pause();pose={...defaults};sync()};
+ $('background').onclick=e=>{dark=!dark;e.target.textContent=dark?'Светлый фон':'Тёмный фон';$('stage').style.background=dark?'#20252d':'#e8ebef';$('angle').style.color=dark?'#b6bdc8':'#656d78'};
+ $('quality').onchange=e=>{canvas.width=+e.target.value;canvas.height=canvas.width*.6;canvas.style.imageRendering=canvas.width===400?'pixelated':'auto'};
+ $('frameguide').onchange=e=>$('guide').classList.toggle('on',e.target.checked);
+ canvas.onpointerdown=e=>{pause();pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);e.preventDefault()};
+ canvas.onpointermove=e=>{if(!pointer)return;const dx=e.clientX-pointer[0],dy=e.clientY-pointer[1];pointer=[e.clientX,e.clientY];
+  if(mode==='move'||e.shiftKey){const unit=2*44.786*.2679491924/canvas.getBoundingClientRect().height,angle=yaw*Math.PI/180;pose.tx+=dx*unit*Math.cos(angle);pose.tz+=dx*unit*Math.sin(angle);pose.ty-=dy*unit}else{pose.ry=wrap(pose.ry+dx*.5);pose.rx=wrap(pose.rx+dy*.5)}sync();e.preventDefault()};
+ canvas.onpointerup=canvas.onpointercancel=()=>pointer=null;
+ canvas.addEventListener('wheel',e=>{e.preventDefault();pause();const d=-e.deltaY*.012,angle=yaw*Math.PI/180;pose.tx-=d*Math.sin(angle);pose.tz+=d*Math.cos(angle);sync()},{passive:false});
+ $('save').onclick=()=>{const payload={version:1,source_cgfx_sha256:scene.report.sha256,pivot,rotation_order:'Rz Ry Rx',rotation_degrees:[pose.rx,pose.ry,pose.rz],translation:[pose.tx,pose.ty,pose.tz],scale:pose.scale};const blob=new Blob([JSON.stringify(payload,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='AAhead-plane-pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('pose-status').textContent='Настройки позы скачаны'};
+ function rotation(){const [x,y,z]=[pose.rx,pose.ry,pose.rz].map(v=>v*Math.PI/180),cx=Math.cos(x),sx=Math.sin(x),cy=Math.cos(y),sy=Math.sin(y),cz=Math.cos(z),sz=Math.sin(z);return [cz*cy,sz*cy,-sy,cz*sy*sx-sz*cx,sz*sy*sx+cz*cx,cy*sx,cz*sy*cx+sz*sx,sz*sy*cx-cz*sx,cy*cx]}
+ $('status').textContent='Твоя модель GLB · 122 треугольника самолётика · основа из CIA';
+ function frame(t){if(playing&&last)yaw=(yaw+Math.min(50,t-last)*.018)%360;last=t;$('yaw').value=Math.round(yaw);$('angle').textContent='ВИД '+String(Math.round(yaw)%360).padStart(3,'0')+'°';
+  gl.viewport(0,0,canvas.width,canvas.height);const bg=dark?[32,37,45]:[232,235,239];gl.clearColor(...bg.map(x=>x/255),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform1f(uniforms.yaw,yaw*Math.PI/180);gl.uniformMatrix3fv(uniforms.planeRotation,false,rotation());gl.uniform1f(uniforms.planeScale,pose.scale);vec('planeOffset',[pose.tx,pose.ty,pose.tz]);
+  for(const m of meshes){gl.uniform1f(uniforms.isPlane,m.plane?1:0);for(const k of ['p','n','c']){gl.bindBuffer(gl.ARRAY_BUFFER,m[k]);gl.enableVertexAttribArray(attrs[k]);gl.vertexAttribPointer(attrs[k],3,gl.FLOAT,false,0,0)}const mat=m.material;vec('ambient',mat.ambient);vec('diffuse',mat.diffuse);vec('specular',mat.specular);vec('weight',mat.specular_weight);gl.uniform1f(uniforms.exponent,800/(1+(1-mat.specular_weight[0])/.9*100));gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.indices);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0)}requestAnimationFrame(frame)
+ }requestAnimationFrame(frame);
+}catch(error){$('status').className='error';$('status').textContent=error.message}
+</script></html>

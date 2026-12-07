@@ -1,0 +1,70 @@
+# Build output and local development state
+/build/
+/build-*/
+/dist/
+/romfs/
+*.3dsx
+*.elf
+*.map
+*.smdh
+*.cia
+*.o
+*.d
+*.a
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.venv-bootstrap/
+.build-tools/
+.claude/
+# Account and runtime data
+.env
+.env.*
+config.local.json
+.secrets/
+session.bin
+*.session
+*.session-journal
+*.tgs
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+# Local notes and unreleased experiments
+/docs/*
+!/docs/images/
+!/docs/BUILDING.md
+!/docs/CREDITS.md
+!/docs/SCREENSHOTS.md
+/art/*
+!/art/banner3d/
+/art/banner3d/archive/
+/art/banner3d/legacy/
+/art/banner3d/output/
+/resources/*.bak.png
+
+/art/banner3d/BUNDLE_HANDOFF_RU.md
+/art/banner3d/ACCEPTANCE.md
+!/docs/publication-fixture.hpp
+
+# ── The Nintendo Switch port ────────────────────────────────────────────────
+# The NRO is ~31 MB and belongs in a release, not in the tree.
+*.nro
+*.nacp
+# Read at run time from the SD card; a released build has no credentials in it,
+# and a personal one gets them from .env.local, which .env.* already covers.
+api.txt
+# Written next to the card's copy when one is pulled off for a look.
+/log.txt
+
+# Upstream ignores all of docs/ and lets specific files back in. These are ours.
+!/docs/AAHEAD-README.md
+
+# Apple Color Emoji artwork, kept on disk for the 3DS build and never committed.
+# `assets/AppleColorEmoji-3DS.SOURCE.md` records that no redistribution licence
+# was granted for it; Sporegram does not use it, and the Switch build never
+# places it in romfs.
+/assets/emoji-apple.pack
+/assets/emoji-apple.meta.json
+/assets/emoji-color-atlas-*.rgba8
+/assets/emoji-color-atlas.meta

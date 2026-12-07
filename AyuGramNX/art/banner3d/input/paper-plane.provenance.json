@@ -1,0 +1,8 @@
+{
+  "sha256": "cbc6d1dacdb99060753a1e7c929291c4991117eaf19e203c052300b4736847d5",
+  "vertices": 63,
+  "triangles": 122,
+  "closed_edge_incidence": 2,
+  "geometry_changes": "none: rigid transform and uniform scale only",
+  "shading_changes": "AAhead red materials, split normals at 20 degrees"
+}
