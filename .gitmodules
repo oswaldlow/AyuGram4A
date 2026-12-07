@@ -1,0 +1,9 @@
+[submodule "vendor/Universal-Core"]
+	path = vendor/Universal-Core
+	url = https://github.com/Universal-Team/Universal-Core.git
+[submodule "vendor/libwebp"]
+	path = vendor/libwebp
+	url = https://github.com/webmproject/libwebp.git
+[submodule "vendor/thorvg"]
+	path = vendor/thorvg
+	url = https://github.com/thorvg/thorvg.git

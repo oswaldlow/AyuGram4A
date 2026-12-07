@@ -1,0 +1,34 @@
+{
+  "Telegram3DS-Bold.ttf": {
+    "source": "NotoSans-Bold.ttf",
+    "sha256": "765623f2ab6e506a68ec6f68ab68bc49e39ed649e3ec13d6914ee02b276a7a8f",
+    "glyphs": 1385,
+    "original_max_advance": 2840,
+    "subset_max_advance": 1661,
+    "outlines_and_advances_equal": true
+  },
+  "Telegram3DS-Italic.ttf": {
+    "source": "NotoSans-Italic.ttf",
+    "sha256": "ead48558f927da4a01c3ad6ee12b0da61c828fbd2c59bd1c16727791fe9d8385",
+    "glyphs": 1385,
+    "original_max_advance": 2800,
+    "subset_max_advance": 1453,
+    "outlines_and_advances_equal": true
+  },
+  "Telegram3DS-BoldItalic.ttf": {
+    "source": "NotoSans-BoldItalic.ttf",
+    "sha256": "59c354b4bb3abe2e81e9c802bd4bc792bc196f30998648f4a47a4e7de374f5f5",
+    "glyphs": 1385,
+    "original_max_advance": 2800,
+    "subset_max_advance": 1580,
+    "outlines_and_advances_equal": true
+  },
+  "Telegram3DS-Mono.ttf": {
+    "source": "NotoSansMono-Regular.ttf",
+    "sha256": "d7b6791810e662c1d5f7e6b37471601a074fa550ba58740c0c39eac7bd2da3d1",
+    "glyphs": 1638,
+    "original_max_advance": 1800,
+    "subset_max_advance": 1800,
+    "outlines_and_advances_equal": true
+  }
+}

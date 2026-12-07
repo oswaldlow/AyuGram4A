@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "source_cgfx_sha256": "d55edfb4e32add28d15559b1e497be9b9b5dedc9dcb2a490877dc35208b3d721",
+  "pivot": [
+    -0.8029675483703613,
+    0.3108506202697754,
+    0.19614100456237793
+  ],
+  "rotation_order": "Rz Ry Rx",
+  "rotation_degrees": [
+    -39,
+    31,
+    8
+  ],
+  "translation": [
+    2.4,
+    0,
+    0
+  ],
+  "scale": 1.16,
+  "source": "User-selected final browser pose, read from controls on 2026-09-08"
+}
