@@ -111,8 +111,7 @@ int main(int argc, char** argv) {
         im.cancel();
 
         type(im, "okutta");
-        std::printf("      okutta -> %s
-", join(im.candidates()).c_str());
+        std::printf("      okutta -> %s\n", join(im.candidates()).c_str());
         expect(has(im.candidates(), "送った"), "おくった offers 送った (っ okurigana)");
         im.cancel();
 
