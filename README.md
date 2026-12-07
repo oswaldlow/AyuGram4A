@@ -1,5 +1,9 @@
 # AyuGram for Android
 
+> **This fork also contains AyuGram NX — a Nintendo Switch homebrew port.**
+> See [`AyuGramNX/`](AyuGramNX/README.md) (branch `switch-port`): ghost mode, saved deleted/edited
+> messages and regex filters on the Switch, with an on-screen keyboard for English / 中文 / 日本語.
+
 ![AyuGram Logo](.github/AyuGram.png)
 
 ## What's this fork even about?

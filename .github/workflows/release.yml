@@ -1,6 +1,10 @@
 name: Build release APK
 on:
   push:
+    # AyuGram NX (the Switch port) has its own workflow and needs no APK.
+    paths-ignore:
+      - 'AyuGramNX/**'
+      - '.github/workflows/ayugram-nx.yml'
 
 jobs:
   build:

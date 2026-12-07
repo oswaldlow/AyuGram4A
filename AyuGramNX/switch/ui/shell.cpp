@@ -16,6 +16,8 @@
 
 #include "draw.hpp"
 #include "keyboard.hpp"
+#include "ayu_views.hpp"
+#include "ayu/ayu.hpp"
 #include "album.hpp"
 #include "tg3ds/app/upload.hpp"
 #include "media.hpp"
@@ -318,7 +320,7 @@ Shell::Shell(const tg3ds::AppModel& model) : model_(model) {
     // settings cannot be reached without an account. Reading them twice is
     // harmless — `settings_open` checks the same flag.
     preferences_loaded_ = true;
-    preferences_path_ = "sdmc:/switch/sporegram/preferences.bin";
+    preferences_path_ = "sdmc:/switch/ayugram-nx/preferences.bin";
     // `UiPreferences` defaults its language to 0, which in its own numbering
     // is **English** — upstream exposes only English until a translation
     // exists. This client is Russian first, so the default is set before the
@@ -334,7 +336,7 @@ Shell::Shell(const tg3ds::AppModel& model) : model_(model) {
     // A stored passcode locks the screen before anything is drawn. Read here
     // rather than lazily: the first frame must already be the lock, or the
     // conversation behind it flashes up for an instant.
-    if (std::FILE* file = std::fopen("sdmc:/switch/sporegram/passcode.bin",
+    if (std::FILE* file = std::fopen("sdmc:/switch/ayugram-nx/passcode.bin",
                                      "rb")) {
         std::vector<std::uint8_t> stored(48);
         const std::size_t read =
@@ -502,7 +504,12 @@ std::string failure_text(const tg3ds::Message& message) {
 std::string stamp_text(const tg3ds::Message& message) {
     if (message.time.empty()) return {};
     std::string stamp = message.time;
-    if (message.edited) stamp += " · изм.";
+    // AyuGram's marks: customisable words, from Settings → AyuGram.
+    if (message.deleted) stamp += " · " + ayu::config().deleted_mark;
+    if (message.edited || message.edit_count > 0) {
+        stamp += " · " + ayu::config().edited_mark;
+        if (message.edit_count > 0) stamp += " ×" + std::to_string(message.edit_count);
+    }
     const std::string mark = delivery_mark(message);
     if (!mark.empty()) stamp += " " + mark;
     return stamp;
@@ -850,6 +857,8 @@ const char* Shell::action_label(ActionKind kind) {
             return tr("Убрать из очереди", "Drop from the queue");
         // Both of these carry their own words — a link's text and a bot
         // button's label — which draw_actions_menu supplies instead.
+        case ActionKind::EditHistory:
+            return tr("История изменений", "Edit history");
         case ActionKind::Link:
         case ActionKind::BotButton: break;
     }
@@ -884,6 +893,12 @@ std::size_t Shell::available_actions(MenuItem* out) const {
         add(ActionKind::Drop);
         return count;
     }
+    // AyuGram: a message deleted on Telegram exists only on this console.
+    // Nothing can be done to it on the server; its history can be read.
+    if (message.deleted) {
+        if (!message.previous_versions.empty()) add(ActionKind::EditHistory);
+        return count;
+    }
     if (media::has_photo(message) || media::has_video(message)) {
         add(ActionKind::OpenPhoto);
     }
@@ -910,6 +925,7 @@ std::size_t Shell::available_actions(MenuItem* out) const {
     // application layer refuses a message Telegram marks as unforwardable.
     if (!message.no_forwards) add(ActionKind::Forward);
     if (ours) add(ActionKind::Edit);
+    if (!message.previous_versions.empty()) add(ActionKind::EditHistory);
     // Deleting is offered for **any** message, not only our own. Telegram
     // allows the other side's message to be removed in a private chat, and an
     // admin's to remove anyone's in a group — and it is the server that knows
@@ -1108,6 +1124,10 @@ void Shell::perform_action(MenuItem item, std::size_t on_message) {
                 reactions_asked_ms_ = now_ms() + 15000;
                 queue(UiActionType::LoadAvailableReactions);
             }
+            return;
+        case ActionKind::EditHistory:
+            actions_open_ = false;
+            ayu_views::show_versions(message, keep_alive_);
             return;
         case ActionKind::Edit:
             // Through this client's own keyboard, not `swkbd`. The system one
@@ -2846,7 +2866,7 @@ void Shell::draw_album() const {
 
 namespace {
 
-constexpr std::size_t kSettingsSectionCount = 9;
+constexpr std::size_t kSettingsSectionCount = 10;
 
 // A settings row carries a label and a line under it. At 46 units those
 // two touched — the accounts list showed it first, where a name drawn as
@@ -2854,7 +2874,7 @@ constexpr std::size_t kSettingsSectionCount = 9;
 constexpr float kSettingsRowHeight = 60.0f;
 constexpr float kSettingsRowGap = 6.0f;
 
-const char* const kProxyFile = "sdmc:/switch/sporegram/proxy.txt";
+const char* const kProxyFile = "sdmc:/switch/ayugram-nx/proxy.txt";
 
 // The About page's three codes. Kept here rather than spelled into the drawing
 // so the address a scanner reads and the address a person copies by hand are
@@ -2895,6 +2915,7 @@ const char* settings_section_label(std::size_t index) {
         case 5: return tr("Оформление", "Appearance");
         case 6: return tr("Язык", "Language");
         case 7: return tr("Аккаунт", "Account");
+        case 8: return "AyuGram";
         default: return tr("О программе", "About");
     }
 }
@@ -2952,6 +2973,30 @@ const Row kAccountSlotRows[] = {
     {"Аккаунт 2", "Account 2", "", "", Row::Kind::Action},
     {"Аккаунт 3", "Account 3", "", "", Row::Kind::Action},
     {"Аккаунт 4", "Account 4", "", "", Row::Kind::Action},
+};
+
+// AyuGram's own settings, the same switches AyuGram4A's preferences screen
+// has (AyuGramPreferencesActivity), within what fits on one screen.
+const Row kAyuRows[] = {
+    {"Режим призрака", "Ghost mode",
+     "Не отправлять прочтение, «в сети» и «печатает»",
+     "Send no read receipts, no online status, no typing", Row::Kind::Toggle},
+    {"Отправлять прочтение", "Send read receipts",
+     "Выкл — сообщения читаются только здесь",
+     "Off — messages are read on this console only", Row::Kind::Toggle},
+    {"Отправлять «в сети»", "Send online status",
+     "Выкл — аккаунт всегда «не в сети»",
+     "Off — the account always shows as offline", Row::Kind::Toggle},
+    {"Отправлять «печатает»", "Send typing status",
+     "Выкл — никто не видит, что вы пишете",
+     "Off — nobody sees that you are typing", Row::Kind::Toggle},
+    {"Читать чат после отправки", "Read chat after sending",
+     "Ответ без прочтения выдал бы вас", "Replying without reading would give you away",
+     Row::Kind::Toggle},
+    {"Сохранять удалённые и правки", "Keep deleted and edited messages", "", "",
+     Row::Kind::Toggle},
+    {"Фильтры сообщений", "Message filters", "", "", Row::Kind::Choice},
+    {"Добавить фильтр", "Add a filter", "", "", Row::Kind::Action},
 };
 
 const Row kAccountRows[] = {
@@ -3024,6 +3069,9 @@ std::size_t Shell::settings_rows(const SettingsRow*& rows) const {
         case 7:
             rows = kAccountRows;
             return sizeof(kAccountRows) / sizeof(kAccountRows[0]);
+        case 8:
+            rows = kAyuRows;
+            return sizeof(kAyuRows) / sizeof(kAyuRows[0]);
         default:
             // About has no rows: it is three codes and the addresses under
             // them, and `settings_input` already treats an empty section as
@@ -3065,6 +3113,23 @@ std::string Shell::settings_label(std::size_t row) const {
 std::string Shell::settings_caption(std::size_t row) const {
     const SettingsRow* rows = nullptr;
     const std::size_t count = settings_rows(rows);
+    if (settings_section_ == 8 && row == 5) {
+        const auto& h = ayu::history();
+        return std::to_string(h.deleted_total()) + tr(" удалённых, ", " deleted, ") +
+               std::to_string(h.edits_total()) + tr(" правок сохранено  ·  Y — стереть",
+                                                    " edits kept  ·  Y erases them");
+    }
+    if (settings_section_ == 8 && row == 6) {
+        return std::to_string(ayu::config().regex_filters.size()) +
+               tr(" рег. выражений  ·  ←→ где действуют", " regexes  ·  left/right: where");
+    }
+    if (settings_section_ == 8 && row == 7) {
+        const auto& filters = ayu::config().regex_filters;
+        return filters.empty() ? std::string{tr("Регулярное выражение, например «реклама|#ad»",
+                                                "A regular expression, e.g. \"promo|#ad\"")}
+                               : std::string{tr("Последний: ", "Last: ")} + filters.back() +
+                                     tr("  ·  Y — убрать его", "  ·  Y removes it");
+    }
     if (settings_section_ != 0 || rows == nullptr || row >= count) {
         return row < count && rows != nullptr ? std::string{rows[row].caption()}
                                               : std::string{};
@@ -3107,6 +3172,23 @@ std::string Shell::settings_value(std::size_t row) const {
         case 6:
             return preferences_.language == 1 ? "Русский  ·  ЙЦУКЕН"
                                               : "English  ·  QWERTY";
+        case 8: {
+            const ayu::Config& c = ayu::config();
+            const auto onoff = [](bool v) { return v ? tr("Вкл", "On") : tr("Выкл", "Off"); };
+            switch (row) {
+                case 0: return onoff(ayu::ghost_mode_active());
+                case 1: return onoff(c.send_read_packets);
+                case 2: return onoff(c.send_online_packets);
+                case 3: return onoff(c.send_typing_packets);
+                case 4: return onoff(c.mark_read_after_send);
+                case 5: return onoff(c.save_deleted_messages && c.save_messages_history);
+                case 6:
+                    if (!c.regex_filters_enabled) return tr("Выкл", "Off");
+                    return c.regex_filters_in_chats ? tr("Везде", "Everywhere")
+                                                    : tr("Группы и каналы", "Groups & channels");
+                default: return "+";
+            }
+        }
         default:
             if (row == 0) {
                 return session_encrypted_
@@ -3188,6 +3270,53 @@ void Shell::settings_activate(std::size_t row, int delta) {
                                                   preferences_);
             }
             break;
+        case 8: {
+            ayu::Config& c = ayu::config();
+            switch (row) {
+                case 0: ayu::set_ghost_mode(!ayu::ghost_mode_active()); break;
+                case 1: c.send_read_packets = !c.send_read_packets; break;
+                case 2: c.send_online_packets = !c.send_online_packets; break;
+                case 3: c.send_typing_packets = !c.send_typing_packets; break;
+                case 4: c.mark_read_after_send = !c.mark_read_after_send; break;
+                case 5: {
+                    const bool on = !(c.save_deleted_messages && c.save_messages_history);
+                    c.save_deleted_messages = on;
+                    c.save_messages_history = on;
+                    break;
+                }
+                case 6: {
+                    // Off → groups & channels → everywhere, either direction.
+                    int state = !c.regex_filters_enabled ? 0 : (c.regex_filters_in_chats ? 2 : 1);
+                    state = (state + 3 + (delta == 0 ? 1 : delta)) % 3;
+                    c.regex_filters_enabled = state != 0;
+                    c.regex_filters_in_chats = state == 2;
+                    break;
+                }
+                default: {
+                    std::string pattern;
+                    const keyboard::Prompt prompt{
+                        tr("Новый фильтр", "New filter"),
+                        tr("Регулярное выражение (ECMAScript)", "Regular expression (ECMAScript)"),
+                        {}, false, 256};
+                    if (keyboard::show(prompt, pattern, keep_alive_) && !pattern.empty()) {
+                        const std::string error = ayu::check_pattern(pattern);
+                        if (error.empty()) {
+                            c.regex_filters.push_back(pattern);
+                            c.regex_filters_enabled = true;
+                            notice_ = tr("Фильтр добавлен", "Filter added");
+                        } else {
+                            notice_ = std::string{tr("Ошибка в выражении: ", "Bad expression: ")} + error;
+                        }
+                        notice_until_ms_ = now_ms() + 5000;
+                    }
+                    break;
+                }
+            }
+            (void)ayu::save_config();
+            // The open chat is rebuilt with the new filters and marks.
+            queue(UiActionType::AyuSettingsChanged);
+            break;
+        }
         case 7:
             if (row == 0) {
                 // Nothing to change here — the binding is the console's, not
@@ -3220,7 +3349,7 @@ void Shell::settings_activate(std::size_t row, int delta) {
                     // the settings are behind the lock.
                     passcode_salt_.clear();
                     passcode_hash_.clear();
-                    (void)std::remove("sdmc:/switch/sporegram/passcode.bin");
+                    (void)std::remove("sdmc:/switch/ayugram-nx/passcode.bin");
                     notice_ = tr("Код-пароль снят", "Passcode removed");
                     notice_until_ms_ = now_ms() + 5000;
                 }
@@ -3315,6 +3444,21 @@ bool Shell::settings_input(std::uint64_t down) {
             notice_ = tr("Y ещё раз — удалить аккаунт с консоли",
                          "Y again to remove the account from this console");
             notice_until_ms_ = now + 4000;
+        }
+        return true;
+    }
+    // AyuGram: Y erases what a row has accumulated — the saved history, or
+    // the last filter.
+    if (settings_section_ == 8 && (down & HidNpadButton_Y)) {
+        if (row == 5) {
+            ayu::history().clear();
+            notice_ = tr("Сохранённая история стёрта", "Saved history erased");
+            notice_until_ms_ = now_ms() + 4000;
+        } else if (row == 7 && !ayu::config().regex_filters.empty()) {
+            ayu::config().regex_filters.pop_back();
+            (void)ayu::save_config();
+            notice_ = tr("Фильтр убран", "Filter removed");
+            notice_until_ms_ = now_ms() + 4000;
         }
         return true;
     }
@@ -3433,8 +3577,8 @@ std::string Shell::proxy_row_caption(ProxyRowId id) const {
             return tr("tg://proxy?…, t.me/socks?…, socks5://… или http://…",
                       "tg://proxy?…, t.me/socks?…, socks5://… or http://…");
         case ProxyRowId::LoadFile:
-            return tr("/switch/sporegram/proxy.txt — ссылка tg:// или строки key=value",
-                      "/switch/sporegram/proxy.txt — a tg:// link or key=value lines");
+            return tr("/switch/ayugram-nx/proxy.txt — ссылка tg:// или строки key=value",
+                      "/switch/ayugram-nx/proxy.txt — a tg:// link or key=value lines");
         case ProxyRowId::Save:
             return proxy_dirty_
                        ? tr("Есть несохранённые изменения",
@@ -3640,8 +3784,8 @@ void Shell::proxy_activate(std::size_t row, int delta) {
                               : std::string{tr("В файле прокси выключен",
                                                "The file turns the proxy off")};
             } else {
-                notice_ = tr("Нет файла /switch/sporegram/proxy.txt",
-                             "No /switch/sporegram/proxy.txt on the card");
+                notice_ = tr("Нет файла /switch/ayugram-nx/proxy.txt",
+                             "No /switch/ayugram-nx/proxy.txt on the card");
             }
             notice_until_ms_ = now_ms() + 6000;
             break;
@@ -4214,7 +4358,7 @@ constexpr const char* kPasscodeLabels[] = {"A", "B",  "X",  "Y",
 constexpr std::size_t kPasscodeButtonCount = 8;
 constexpr std::size_t kPasscodeLength = 4;
 
-const char* kPasscodeFile = "sdmc:/switch/sporegram/passcode.bin";
+const char* kPasscodeFile = "sdmc:/switch/ayugram-nx/passcode.bin";
 
 }  // namespace
 
@@ -4712,7 +4856,7 @@ void Shell::handle_touch(float x, float y, bool pressed, bool released) {
 
 namespace {
 
-const char* kMutedFile = "sdmc:/switch/sporegram/muted.bin";
+const char* kMutedFile = "sdmc:/switch/ayugram-nx/muted.bin";
 
 // `PeerProfileInfo::kind` comes from the application layer as its own word.
 // These are the four it uses, in the language the interface speaks.
@@ -6059,7 +6203,7 @@ void Shell::voice_start() {
     }
     // The controller only accepts a path under its own voice folder, and
     // refuses anything with "..", so the name is a number and nothing else.
-    voice_path_ = std::string{"sdmc:/switch/sporegram/voice/"} +
+    voice_path_ = std::string{"sdmc:/switch/ayugram-nx/voice/"} +
                   std::to_string(now_ms()) + ".ogg";
     std::string error;
     if (!tg3ds::ui::start_voice_recorder(voice_path_, error)) {
@@ -9380,7 +9524,7 @@ void Shell::draw_api_setup(float qr_x, float qr_top, float qr_side) const {
         line_y += 26.0f;
     }
 
-    const std::string path = "/switch/sporegram/api.txt";
+    const std::string path = "/switch/ayugram-nx/api.txt";
     d::text((w - d::measure(t::type::kBody, path, d::Face::Mono)) / 2.0f,
             line_y + 4.0f, t::type::kBody, t::kTeal, path, d::Face::Mono);
     line_y += 34.0f;

@@ -30,6 +30,7 @@
 #include <cstdlib>
 #endif
 
+#include "ayu/ayu.hpp"
 #include "tg3ds/mtproto/crypto.hpp"
 #include "tg3ds/mtproto/message_parser.hpp"
 #include "tg3ds/app/cache.hpp"
@@ -111,7 +112,7 @@ constexpr std::int32_t kMaxVoiceDurationSeconds = 600;
 // that a "voice message" cannot be any file on the card the interface chooses
 // to name, and it therefore has to know the platform's own folder.
 #ifdef __SWITCH__
-constexpr const char* kVoiceDraftPrefix = "sdmc:/switch/sporegram/voice/";
+constexpr const char* kVoiceDraftPrefix = "sdmc:/switch/ayugram-nx/voice/";
 #else
 constexpr const char* kVoiceDraftPrefix =
     "sdmc:/3ds/telegram-3ds/voice/";
@@ -2117,6 +2118,9 @@ void AppController::dispatch(const ui::UiAction& action) {
                 model_.chat_open = false;
                 rebuild_model();
             }
+            return;
+        case ui::UiActionType::AyuSettingsChanged:
+            rebuild_model();
             return;
         case ui::UiActionType::Refresh:
             if (suspended_) return;
@@ -10419,6 +10423,7 @@ bool AppController::submit_pending_payload() {
         return false;
     }
     mark_pending_send(MessageState::Sending, "");
+    ayu_after_send(pending_send_.peer);
     model_.status = pending_send_.is_forward
                         ? "Forwarding message"
                         : (pending_send_.has_remote_sticker()
@@ -11890,6 +11895,11 @@ void AppController::rebuild_model() {
             }
             apply_reply_context(entry, api_message.reply_to_message_id);
             model_.messages.push_back(std::move(entry));
+        }
+        if (!selected_topic_thread) {
+            ayu_decorate_messages(peer_ref_for(selected_peer), *selected_messages,
+                                  selected_history_index < history_complete_.size() &&
+                                      history_complete_[selected_history_index]);
         }
         const auto append_pending = [this, &selected_peer, selected_topic_id,
                                      &apply_reply_context](
@@ -14144,6 +14154,8 @@ bool AppController::apply_edited_message(const mtproto::ApiMessage& message,
     };
     for (mtproto::ApiMessage& existing : histories_[index]) {
         if (existing.id == message.id) {
+            // AyuGram: the version this edit replaces.
+            ayu_record_edit(existing, message, index);
             replace(existing);
             changed = true;
             break;
@@ -14255,6 +14267,10 @@ bool AppController::apply_deleted_messages(
             continue;
         }
         std::vector<mtproto::ApiMessage>& history = histories_[index];
+        // AyuGram: keep a copy before the message leaves the cache.
+        for (const mtproto::ApiMessage& entry : history) {
+            if (deleted(entry.id)) ayu_record_deleted(entry, history_peer, index);
+        }
         const auto end = std::remove_if(
             history.begin(), history.end(),
             [&deleted](const mtproto::ApiMessage& entry) {
@@ -15499,6 +15515,9 @@ void AppController::maybe_send_read_report(bool force) {
         const std::int64_t due = read_report_due_us_[index];
         if (due == 0 || (!force && due > now)) continue;
 
+        // AyuGram ghost mode: read locally, tell nobody — except the chat
+        // markReadAfterSend has just opened up.
+        if (!ayu::config().send_read_packets && index != ayu_read_index_) continue;
         mtproto::ApiInputPeer peer{};
         if (index > 0) {
             if (index - 1 >= contacts_.size()) continue;
@@ -15526,6 +15545,7 @@ void AppController::maybe_send_read_report(bool force) {
         }
         active_read_peer_ = peer;
         active_read_max_id_ = target;
+        if (index == ayu_read_index_) ayu_read_index_ = kNoIndex;
         trace_read_ledger("rpc-send", index);
         read_report_due_us_[index] = 0;
         return;
@@ -17687,6 +17707,141 @@ void AppController::set_error(const std::string& status, const std::string& deta
     model_.phase = AppPhase::Error;
     model_.status = status;
     model_.detail = detail;
+}
+
+}  // namespace tg3ds::app
+
+// ── AyuGram NX ───────────────────────────────────────────────────────────────
+//
+// The controller-side half of AyuGram's features (include/ayu/ayu.hpp):
+// keeping deleted messages and replaced texts, showing them again, filtering,
+// and the read receipt markReadAfterSend allows through ghost mode. The
+// online/typing half lives in outgoing_status.cpp, next to what it gates.
+
+namespace tg3ds::app {
+
+void AppController::ayu_open_history() {
+    if (session_.user_id <= 0) return;
+    const std::size_t slash = state_path_.rfind('/');
+    const std::string base =
+        slash == std::string::npos ? std::string(".") : state_path_.substr(0, slash);
+    ayu::history().open(base + "/ayugram-history", session_.user_id);
+}
+
+std::string AppController::ayu_title_for_index(std::size_t canonical_index) const {
+    if (canonical_index == 0) return "Saved Messages";
+    if (canonical_index - 1 < contacts_.size()) return contacts_[canonical_index - 1].title;
+    return {};
+}
+
+void AppController::ayu_record_deleted(const mtproto::ApiMessage& message,
+                                       const mtproto::ApiPeerRef& peer,
+                                       std::size_t canonical_index) {
+    if (!ayu::config().save_deleted_messages || message.id <= 0) return;
+    ayu_open_history();
+    ayu::SavedMessage saved;
+    saved.peer_type = static_cast<std::int32_t>(peer.type);
+    saved.peer_id = peer.id;
+    saved.id = message.id;
+    saved.date = message.timestamp;
+    saved.outgoing = message.outgoing;
+    saved.author = message.outgoing ? "You"
+                   : !message.sender_title.empty() ? message.sender_title
+                                                   : ayu_title_for_index(canonical_index);
+    saved.text = message.text;
+    saved.media = message.media;
+    ayu::history().record_deleted(saved);
+}
+
+void AppController::ayu_record_edit(const mtproto::ApiMessage& previous,
+                                    const mtproto::ApiMessage& replacement,
+                                    std::size_t canonical_index) {
+    if (!ayu::config().save_messages_history || previous.id <= 0) return;
+    if (previous.text == replacement.text && previous.media == replacement.media) return;
+    ayu_open_history();
+    ayu::SavedMessage saved;
+    saved.peer_type = static_cast<std::int32_t>(replacement.peer.type);
+    saved.peer_id = replacement.peer.id;
+    saved.id = previous.id;
+    saved.date = previous.timestamp;
+    saved.outgoing = previous.outgoing;
+    saved.author = previous.outgoing ? "You"
+                   : !previous.sender_title.empty() ? previous.sender_title
+                                                    : ayu_title_for_index(canonical_index);
+    saved.text = previous.text;
+    saved.media = previous.media;
+    ayu::history().record_edit(saved);
+}
+
+void AppController::ayu_after_send(const mtproto::ApiInputPeer& peer) {
+    const ayu::Config& config = ayu::config();
+    // Sending makes Telegram mark the account online. AyuGram's
+    // sendOfflinePacketAfterOnline answers with an explicit offline status;
+    // forgetting what was last sent makes the next pump send it.
+    if (!config.send_online_packets) online_known_ = false;
+    // markReadAfterSend: replying without reading would give the reader
+    // away, so the chat written in is read for real, this once.
+    if (!config.send_read_packets && config.mark_read_after_send) {
+        const std::size_t index = canonical_index_for_peer(peer);
+        if (index != kNoIndex) {
+            ayu_read_index_ = index;
+            queue_read_report(index, true);
+        }
+    }
+}
+
+void AppController::ayu_decorate_messages(const mtproto::ApiPeerRef& peer,
+                                          const std::vector<mtproto::ApiMessage>& loaded,
+                                          bool complete) {
+    ayu_open_history();
+    const ayu::History& history = ayu::history();
+    const auto type = static_cast<std::int32_t>(peer.type);
+    const bool private_chat = peer.type == mtproto::ApiPeerType::User;
+
+    for (auto it = model_.messages.begin(); it != model_.messages.end();) {
+        if (!it->outgoing && !it->service && ayu::filtered(it->text, private_chat)) {
+            it = model_.messages.erase(it);
+            continue;
+        }
+        if (it->id > 0 && history.is_open() &&
+            history.edit_count(type, peer.id, static_cast<std::int32_t>(it->id)) > 0) {
+            for (const ayu::SavedMessage& version :
+                 history.edits_of(type, peer.id, static_cast<std::int32_t>(it->id))) {
+                mtproto::ApiMessage when;
+                when.timestamp = version.recorded;
+                std::string line = message_time(when) + "  ";
+                line += version.text.empty() ? version.media : version.text;
+                it->previous_versions.push_back(std::move(line));
+            }
+            it->edit_count = static_cast<std::int32_t>(it->previous_versions.size());
+        }
+        ++it;
+    }
+
+    if (!ayu::config().save_deleted_messages || !history.is_open()) return;
+    // Only within the window that is loaded: a deleted message older than
+    // the oldest one on screen belongs to history not yet fetched.
+    const std::int32_t oldest = loaded.empty() ? 0 : loaded.front().id;
+    for (const ayu::SavedMessage& saved : history.deleted_in(type, peer.id)) {
+        if (!complete && saved.id < oldest) continue;
+        const bool present = std::any_of(
+            model_.messages.begin(), model_.messages.end(),
+            [&saved](const Message& m) { return m.id == saved.id; });
+        if (present) continue;
+        mtproto::ApiMessage stamp;
+        stamp.timestamp = saved.date;
+        Message entry{saved.id, saved.author, saved.text, message_time(stamp),
+                      saved.outgoing};
+        entry.timestamp = saved.date;
+        entry.attachment = saved.media;
+        entry.deleted = true;
+        entry.read = saved.outgoing;
+        const auto at = std::find_if(model_.messages.begin(), model_.messages.end(),
+                                     [&saved](const Message& m) {
+                                         return m.id > saved.id || m.id <= 0;
+                                     });
+        model_.messages.insert(at, std::move(entry));
+    }
 }
 
 }  // namespace tg3ds::app

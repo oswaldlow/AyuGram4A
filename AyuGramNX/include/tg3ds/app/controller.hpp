@@ -910,6 +910,25 @@ private:
     void stop_outgoing_status();
     void dispatch_activity(const ui::UiAction& action);
     void dispatch_content_receipt(const ui::UiAction& action);
+    // ── AyuGram NX (source/app/ayu_hooks.cpp) ───────────────────────────────
+    // Ghost mode: the one canonical history whose read receipt may go out
+    // while sendReadPackets is off — the chat just written in, when
+    // markReadAfterSend is on. SIZE_MAX when none.
+    std::size_t ayu_read_index_ = static_cast<std::size_t>(-1);
+    void ayu_open_history();
+    std::string ayu_title_for_index(std::size_t canonical_index) const;
+    void ayu_record_deleted(const mtproto::ApiMessage& message,
+                            const mtproto::ApiPeerRef& peer,
+                            std::size_t canonical_index);
+    void ayu_record_edit(const mtproto::ApiMessage& previous,
+                         const mtproto::ApiMessage& replacement,
+                         std::size_t canonical_index);
+    void ayu_after_send(const mtproto::ApiInputPeer& peer);
+    // Puts this console's copies of deleted messages back into the open
+    // chat, and counts each message's saved edits.
+    void ayu_decorate_messages(const mtproto::ApiPeerRef& peer,
+                               const std::vector<mtproto::ApiMessage>& loaded,
+                               bool complete);
     bool persist_content_receipts();
     bool handle_outgoing_status_event(const mtproto::ConnectionEvent& event);
     PresenceTracker presence_;

@@ -1,19 +1,12 @@
-// Sporegram — text entry through the console's own keyboard.
+// AyuGram NX — text entry for single fields (cloud password, proxy fields).
 //
-// The 3DS client draws its own QWERTY grid because it has to. A Switch has
-// swkbd: a system applet with prediction, every language the console is set up
-// for, and emoji. Drawing a keyboard here would be both more work and worse.
+// Sporegram used the console's keyboard applet (swkbd) here. AyuGram NX never
+// opens the system keyboard: show() runs this client's own on-screen keyboard
+// — the composer's grid with English, Russian, symbols, Chinese pinyin and
+// Japanese rōmaji/kana-kanji input — as a modal loop.
 //
-// swkbdShow blocks until the user accepts or cancels — it is an applet, and the
-// calling thread stops dead behind it. That is not merely a paused frame loop:
-// the MTProto connection needs servicing, and without it the link dies. A
-// cloud password took 111 seconds to type once, and the session was gone by the
-// time it was submitted — errno 114, network unreachable, on the very next
-// request.
-//
-// So `keep_alive` runs on a background thread for as long as the keyboard is
-// up. Upstream does the same thing for the 3DS's native keyboard, for the same
-// reason.
+// `keep_alive` is called every frame while the keyboard is up, so the MTProto
+// connection is serviced however long the typing takes.
 
 #pragma once
 

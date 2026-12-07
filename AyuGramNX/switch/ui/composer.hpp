@@ -14,9 +14,10 @@
 // was written for the 3DS and is neutral. What was missing on this platform was
 // the drawing and the buttons, which is what this file is.
 //
-// `swkbd` is still the right tool for the cloud password: that really is a
-// plain string, and the system keyboard brings prediction and every layout the
-// console has.
+// AyuGram NX: the system keyboard is no longer used at all. Single fields (the
+// cloud password, proxy settings) run this same composer as a modal — see
+// keyboard.hpp — and the composer carries Chinese and Japanese input methods
+// (switch/ime) next to its Latin, Cyrillic and symbol layouts.
 
 #pragma once
 
@@ -26,6 +27,7 @@
 #include <vector>
 
 #include "tg3ds/ui/draft_editor.hpp"
+#include "ime/input_method.hpp"
 
 namespace sporegram::ui {
 
@@ -110,7 +112,33 @@ class Composer {
     // rows would make scrolling the whole experience.
     float height() const;
 
+    // ── AyuGram NX: input languages ─────────────────────────────────────────
+    // The language key cycles EN → 中 → あ → RU → ?12. In 中 and あ the Latin
+    // keys feed the input method; the candidate bar sits between the draft and
+    // the keys. The stick click (L3) cycles too, from anywhere on the grid.
+    void cycle_input_language();
+    ime::Mode input_mode() const { return ime_.mode(); }
+    const char* language_label() const;
+    // Password fields: the draft is drawn as dots, and the input method is
+    // kept to Latin, since a converted password would not be the password.
+    void set_masked(bool masked);
+    bool masked() const { return masked_; }
+    // The grey text in an empty field. Empty means "Message".
+    void set_placeholder(std::string text) { placeholder_ = std::move(text); }
+    // Whether the input method is holding an unfinished composition — the
+    // hint bar then shows the candidate bindings instead of the usual ones.
+    bool composing() const { return ime_.composing(); }
+    // The touch row the candidate bar registers its cells under.
+    static constexpr std::size_t kCandidateTouchRow = 7;
+
    private:
+    bool ime_active() const;
+    bool ime_bar_visible() const;
+    // Feeds the focused letter key to the input method. False when the key
+    // was not the input method's to take.
+    bool ime_take_focused_key();
+    void ime_commit(const std::string& text);
+    void draw_candidate_bar(float x, float y, float w) const;
     // Row movement that lands on the key **below**, not on the same column
     // index — rows differ in width, and the engine's own step keeps the
     // index.
@@ -151,6 +179,9 @@ class Composer {
     std::function<void(float, float, float, float, std::size_t)> cell_sink_;
 
     tg3ds::ui::DraftEditor editor_;
+    ime::InputMethod ime_;
+    bool masked_ = false;
+    std::string placeholder_;
     bool open_ = false;
     bool format_open_ = false;
     std::size_t format_cursor_ = 0;

@@ -65,8 +65,8 @@ constexpr std::size_t kCaptureBufferBytes = 0x4000;
 // without bound would be a memory leak with a stop button.
 constexpr std::size_t kMaximumQueuedSamples = kEncodeRate * 2;
 
-const char* const kVoiceFolder = "sdmc:/switch/sporegram/voice";
-const char* const kVoicePrefix = "sdmc:/switch/sporegram/voice/";
+const char* const kVoiceFolder = "sdmc:/switch/ayugram-nx/voice";
+const char* const kVoicePrefix = "sdmc:/switch/ayugram-nx/voice/";
 
 enum class CaptureResult {
     NoData,

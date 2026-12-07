@@ -42,7 +42,7 @@ namespace {
 // from one photograph instead of a round trip.
 bool g_show_pane_outlines = true;
 
-constexpr const char* kDataDir = "sdmc:/switch/sporegram";
+constexpr const char* kDataDir = "sdmc:/switch/ayugram-nx";
 const std::string kSessionPath = std::string(kDataDir) + "/session.tgs";
 const std::string kRuntimePath = std::string(kDataDir) + "/runtime-state.tgs";
 const std::string kDraftPath = std::string(kDataDir) + "/drafts.tgs";

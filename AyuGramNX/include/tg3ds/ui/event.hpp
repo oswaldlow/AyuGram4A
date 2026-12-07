@@ -123,6 +123,9 @@ enum class UiActionType {
     ClearCachedHistory,
     SetHistoryRetention,
     Logout,
+    // AyuGram NX: a setting changed that alters how the open chat is
+    // projected (filters, saved history, marks). Rebuilds the model only.
+    AyuSettingsChanged,
 };
 
 struct UiAction {

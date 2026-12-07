@@ -1,3 +1,12 @@
 [submodule "TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary"]
 	path = TMessagesProj/src/main/java/com/radolyn/ayugram/proprietary
 	url = https://github.com/AyuGram/AyuGram4A_proprietary.git
+[submodule "AyuGramNX/vendor/Universal-Core"]
+	path = AyuGramNX/vendor/Universal-Core
+	url = https://github.com/Universal-Team/Universal-Core.git
+[submodule "AyuGramNX/vendor/libwebp"]
+	path = AyuGramNX/vendor/libwebp
+	url = https://github.com/webmproject/libwebp.git
+[submodule "AyuGramNX/vendor/thorvg"]
+	path = AyuGramNX/vendor/thorvg
+	url = https://github.com/thorvg/thorvg.git

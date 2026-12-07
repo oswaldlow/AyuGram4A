@@ -28,6 +28,8 @@ constexpr float kKeyHeight = 38.0f;
 constexpr float kKeyGap = 4.0f;
 constexpr float kDraftRow = 46.0f;
 constexpr float kPanelPad = 8.0f;
+// AyuGram NX: the input method's candidate bar, between the draft and keys.
+constexpr float kCandidateRow = 36.0f;
 
 // The emoji sheet: a dense grid, and tall enough that scrolling is occasional
 // rather than constant.
@@ -243,16 +245,16 @@ void draw_badge(float x, float y, float side, const char* letter,
 }
 
 std::array<ControlCell, DraftEditor::kControlKeys> control_cells(
-    const DraftEditor& editor) {
+    const DraftEditor& editor, const char* language) {
     return {{
         {"", std::string{editor.case_label()}, 1.0f},
-        {"", std::string{layout_label(editor.layout())}, 1.0f},
-        {"Y", "Пробел", 3.0f},
+        {"", std::string{language}, 1.0f},
+        {"Y", tr("Пробел", "Space"), 3.0f},
         {"", "☺", 1.0f},
         // The deck draws "⌫" here. U+232B is in neither NotoSans nor the
         // console's shared fonts, and it is not an emoji either, so it came
         // out as a tofu box — the word says the same thing and renders.
-        {"X", "Стереть", 1.0f},
+        {"X", tr("Стереть", "Erase"), 1.0f},
     }};
 }
 
@@ -271,7 +273,140 @@ float Composer::height() const {
         return kPanelPad * 2.0f + kDraftRow + kTabStrip + kEmojiSheetHeight;
     }
     return kPanelPad * 2.0f + kDraftRow +
+           (ime_bar_visible() ? kCandidateRow : 0.0f) +
            static_cast<float>(kRows) * (kKeyHeight + kKeyGap);
+}
+
+// ── AyuGram NX: input languages ─────────────────────────────────────────────
+
+bool Composer::ime_active() const {
+    return !masked_ && ime_.mode() != ime::Mode::Direct &&
+           editor_.layout() == tg3ds::ui::KeyboardLayout::Latin;
+}
+
+bool Composer::ime_bar_visible() const {
+    return ime_active() && !emoji_open_ && !sheet_open_;
+}
+
+const char* Composer::language_label() const {
+    if (editor_.layout() == tg3ds::ui::KeyboardLayout::Latin && !masked_) {
+        return ime::mode_label(ime_.mode());
+    }
+    return layout_label(editor_.layout());
+}
+
+void Composer::cycle_input_language() {
+    using Layout = tg3ds::ui::KeyboardLayout;
+    // Whatever is half-typed goes into the draft as typed before the
+    // language changes under it.
+    if (ime_.composing()) ime_commit(ime_.commit_raw());
+    const Layout layout = editor_.layout();
+    const ime::Mode mode = ime_.mode();
+    if (masked_) {
+        // A password is Latin, Cyrillic or symbols — never converted text.
+        set_layout(editor_, layout == Layout::Latin      ? Layout::Cyrillic
+                            : layout == Layout::Cyrillic ? Layout::Symbols
+                                                         : Layout::Latin);
+        ime_.set_mode(ime::Mode::Direct);
+        return;
+    }
+    if (layout == Layout::Latin && mode == ime::Mode::Direct) {
+        ime_.set_mode(ime::Mode::Pinyin);
+    } else if (layout == Layout::Latin && mode == ime::Mode::Pinyin) {
+        ime_.set_mode(ime::Mode::Japanese);
+    } else if (layout == Layout::Latin) {
+        ime_.set_mode(ime::Mode::Direct);
+        set_layout(editor_, Layout::Cyrillic);
+    } else if (layout == Layout::Cyrillic) {
+        set_layout(editor_, Layout::Symbols);
+    } else {
+        set_layout(editor_, Layout::Latin);
+        ime_.set_mode(ime::Mode::Direct);
+    }
+}
+
+void Composer::set_masked(bool masked) {
+    masked_ = masked;
+    if (masked_) {
+        ime_.cancel();
+        ime_.set_mode(ime::Mode::Direct);
+    }
+}
+
+void Composer::ime_commit(const std::string& text) {
+    if (!text.empty()) (void)editor_.insert(text);
+}
+
+bool Composer::ime_take_focused_key() {
+    if (!ime_active() || editor_.focus_row() >= DraftEditor::kTextRows) {
+        return false;
+    }
+    const char* label =
+        editor_.key_label(editor_.focus_row(), editor_.focus_column());
+    if (label == nullptr || label[0] == '\0') return false;
+    std::string commit;
+    if (ime_.feed(label, commit)) {
+        ime_commit(commit);
+        return true;
+    }
+    // Not for the input method (an upper-case letter, a Turkish letter on
+    // the fourth row): finish the composition, then type the key itself.
+    if (ime_.composing()) ime_commit(ime_.commit_raw());
+    return false;
+}
+
+void Composer::draw_candidate_bar(float x, float y, float w) const {
+    const float h = kCandidateRow - 6.0f;
+    d::rounded(x, y, w, h, 6.0f, t::kSurface2);
+    const float size = t::type::kName;
+    const float text_y = y + (h - size) / 2.0f - 1.0f;
+    float cx = x + 10.0f;
+
+    if (!ime_.ready()) {
+        d::text(cx, text_y, t::type::kMeta, t::kRed,
+                tr("Словарь не найден в romfs", "Dictionary missing from romfs"));
+        return;
+    }
+    const std::string preedit = ime_.preedit();
+    if (preedit.empty()) {
+        d::text(cx, text_y, t::type::kMeta, t::kOverlay0,
+                ime_.mode() == ime::Mode::Pinyin
+                    ? "拼音  ·  L3 切换语言"
+                    : "ローマ字入力  ·  L3 で言語切替");
+        return;
+    }
+    // The reading, underlined as every IME marks text it has not committed.
+    const float pre_w = d::text(cx, text_y, size, t::kTeal, preedit);
+    d::rect(cx, text_y + size * 0.98f, pre_w, 1.0f, t::kTeal);
+    cx += pre_w + 16.0f;
+
+    const auto& list = ime_.candidates();
+    const std::size_t start = ime_.page_start();
+    const std::size_t end = std::min(list.size(), start + ime_.page_size());
+    d::push_clip(cx, y, x + w - cx - 70.0f, h);
+    for (std::size_t i = start; i < end; ++i) {
+        const bool chosen = i == ime_.selected();
+        const std::string number = std::to_string(i - start + 1);
+        const float label_w = d::measure(size, list[i]);
+        const float cell_w = label_w + d::measure(t::type::kMeta, number) + 18.0f;
+        if (chosen) {
+            d::rounded(cx - 4.0f, y + 3.0f, cell_w, h - 6.0f, 5.0f, t::kOutgoing);
+        }
+        d::text(cx, text_y + 2.0f, t::type::kMeta, t::kOverlay0, number);
+        d::text(cx + d::measure(t::type::kMeta, number) + 4.0f, text_y, size,
+                chosen ? t::kText : t::kSubtext1, list[i]);
+        if (key_sink_) {
+            key_sink_(cx - 4.0f, y, cell_w, h,
+                      kCandidateTouchRow * 16 + (i - start));
+        }
+        cx += cell_w + 6.0f;
+    }
+    d::pop_clip();
+    // Where the list goes on: ZL/ZR walk it, and the count says how far.
+    const std::string where = std::to_string(ime_.selected() + 1) + "/" +
+                              std::to_string(list.size());
+    d::text(x + w - 10.0f - d::measure(t::type::kMeta, where), text_y + 2.0f,
+            t::type::kMeta, t::kOverlay0, where);
 }
 
 void Composer::begin(std::int32_t reply_to) {
@@ -318,7 +453,10 @@ void Composer::clear_draft() {
     reply_to_ = 0;
 }
 
-void Composer::backspace() { (void)editor_.backspace(); }
+void Composer::backspace() {
+    if (ime_.backspace()) return;
+    (void)editor_.backspace();
+}
 
 void Composer::set_hit_sink(
     std::function<void(float, float, float, float, std::size_t)> keys,
@@ -337,6 +475,12 @@ void Composer::set_hit_sink(
 // works on the pad and not on the screen is the sort of difference this whole
 // arrangement exists to prevent.
 Composer::Result Composer::touch_key(std::size_t row, std::size_t column) {
+    if (row == kCandidateTouchRow) {
+        // A candidate in the bar: the same as walking to it and pressing R.
+        const std::size_t index = ime_.page_start() + column;
+        if (index < ime_.candidates().size()) ime_commit(ime_.choose(index));
+        return Result::None;
+    }
     if (row >= kRows) return Result::None;
     const std::size_t columns = row_columns(editor_, row);
     if (column >= columns) return Result::None;
@@ -634,6 +778,33 @@ Composer::Result Composer::handle_input(std::uint64_t down) {
         return Result::None;
     }
 
+    // L3 cycles the input language from anywhere on the grid.
+    if (down & HidNpadButton_StickL) cycle_input_language();
+
+    // While the input method holds a composition the buttons that would act
+    // on the draft act on it instead: Y and R take the highlighted
+    // candidate, ZL/ZR walk the candidates, L pages back, X erases a letter
+    // of the reading and B abandons it. Nothing is sent and nothing closes
+    // with half a word in the bar.
+    if (ime_.composing()) {
+        if (down & (HidNpadButton_Y | HidNpadButton_R)) {
+            ime_commit(ime_.choose_selected());
+            down &= ~static_cast<std::uint64_t>(HidNpadButton_Y | HidNpadButton_R);
+        }
+        if (down & HidNpadButton_ZR) ime_.move_selection(1);
+        if (down & HidNpadButton_ZL) ime_.move_selection(-1);
+        if (down & HidNpadButton_L) {
+            ime_.move_selection(-static_cast<int>(ime_.page_size()));
+        }
+        if (down & HidNpadButton_X) (void)ime_.backspace();
+        if (down & HidNpadButton_B) ime_.cancel();
+        if (down & HidNpadButton_Minus) ime_commit(ime_.commit_raw());
+        down &= ~static_cast<std::uint64_t>(
+            HidNpadButton_ZR | HidNpadButton_ZL | HidNpadButton_L |
+            HidNpadButton_X | HidNpadButton_B | HidNpadButton_Minus);
+        // Fall through for movement and A.
+    }
+
     // The d-pad walks the keys; the stick walks the text. That split is the
     // mockups' own — one hand shapes the message, the other points at it.
     if (down & HidNpadButton_Down) step_row(1);
@@ -658,27 +829,25 @@ Composer::Result Composer::handle_input(std::uint64_t down) {
 
     if (down & HidNpadButton_A) {
         if (editor_.focus_row() < DraftEditor::kTextRows) {
-            (void)editor_.activate_focused();
+            if (!ime_take_focused_key()) (void)editor_.activate_focused();
         } else {
             switch (editor_.focus_column()) {
                 case 0:
                     if (editor_.case_available()) editor_.toggle_case();
                     break;
-                case 1: {
-                    // Three layouts, not the engine's four: its Emoji layout
-                    // is a paged 3DS view this panel replaces, so the cell
+                case 1:
+                    // EN → 中 → あ → RU → ?12. The engine's own Emoji layout
+                    // is a paged 3DS view this panel replaces, so the cycle
                     // steps over it.
-                    using Layout = tg3ds::ui::KeyboardLayout;
-                    const Layout next =
-                        editor_.layout() == Layout::Cyrillic
-                            ? Layout::Latin
-                            : (editor_.layout() == Layout::Latin
-                                   ? Layout::Symbols
-                                   : Layout::Cyrillic);
-                    set_layout(editor_, next);
+                    cycle_input_language();
                     break;
-                }
-                case 2: (void)editor_.insert_space(); break;
+                case 2:
+                    if (ime_.composing()) {
+                        ime_commit(ime_.choose_selected());
+                    } else {
+                        (void)editor_.insert_space();
+                    }
+                    break;
                 case 3:
                     // The panel. Its first tab is the emoji grid this class
                     // draws; stickers and premium are the next two, reached
@@ -686,7 +855,7 @@ Composer::Result Composer::handle_input(std::uint64_t down) {
                     emoji_open_ = true;
                     panel_tab_ = 1;
                     break;
-                case 4: (void)editor_.backspace(); break;
+                case 4: backspace(); break;
             }
         }
     }
@@ -811,7 +980,15 @@ void Composer::draw() const {
     // Measured before anything is drawn, because the caret decides how far the
     // line has to slide left to stay on screen, and the runs decide where the
     // caret is.
-    const std::vector<Run> runs = draft_runs(editor_);
+    std::vector<Run> runs = draft_runs(editor_);
+    if (masked_ && !runs.empty()) {
+        // A password: one dot per character, so the caret arithmetic below
+        // (which counts characters) still lands between the right two.
+        Run dots;
+        dots.chars = editor_.character_count();
+        for (std::size_t i = 0; i < dots.chars; ++i) dots.text += "•";
+        runs.assign(1, dots);
+    }
     const std::size_t caret_chars = editor_.cursor();
     float caret_offset = 0.0f;
     float total = 0.0f;
@@ -864,7 +1041,9 @@ void Composer::draw() const {
     }
 
     if (runs.empty()) {
-        d::text(text_x, text_y, t::type::kBody, t::kOverlay0, "Сообщение");
+        d::text(text_x, text_y, t::type::kBody, t::kOverlay0,
+                placeholder_.empty() ? tr("Сообщение", "Message")
+                                     : placeholder_.c_str());
     } else {
         // **Formatting is shown here, not only after sending.** The whole point
         // of this composer is that a message carries entities, so the line that
@@ -918,8 +1097,15 @@ void Composer::draw() const {
         return;
     }
 
-    // ── The keys ────────────────────────────────────────────────────────────
+    // ── The candidate bar (AyuGram NX) ───────────────────────────────────────
     float y = draft_y + kDraftRow;
+    if (ime_bar_visible()) {
+        draw_candidate_bar(t::metric::kPadding, y,
+                           w - t::metric::kPadding * 2.0f);
+        y += kCandidateRow;
+    }
+
+    // ── The keys ────────────────────────────────────────────────────────────
     const float content_w = w - t::metric::kPadding * 2.0f;
     for (std::size_t row = 0; row < kRows; ++row) {
         const bool control = row >= DraftEditor::kTextRows;
@@ -928,7 +1114,7 @@ void Composer::draw() const {
             y += kKeyHeight + kKeyGap;
             continue;
         }
-        const auto cells = control_cells(editor_);
+        const auto cells = control_cells(editor_, language_label());
         // The control row is not evenly divided: the deck's space cell is three
         // cells wide, so widths come from weights rather than from a count.
         float weight_sum = 0.0f;

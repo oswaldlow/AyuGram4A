@@ -204,6 +204,12 @@ struct Message {
     // Pending/local messages never set it because they have no server id.
     bool read = false;
     bool edited = false;
+    // AyuGram NX: deleted on Telegram, kept on this console; and how many
+    // earlier versions of the text this console has saved.
+    bool deleted = false;
+    std::int32_t edit_count = 0;
+    // The saved earlier versions, oldest first: "HH:MM  text".
+    std::vector<std::string> previous_versions;
     // Telegram exposes a forwarding restriction separately from a forward
     // header.  The former gates the action menu; the latter preserves the
     // semantic label when the message is rendered or queued locally.

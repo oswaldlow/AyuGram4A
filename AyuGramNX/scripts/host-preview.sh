@@ -141,7 +141,7 @@ fi
 # so a scratch directory with those two names is the whole filesystem shim.
 RUN="$OUT/run"
 rm -rf "$RUN/sdmc:"
-mkdir -p "$RUN/romfs:" "$RUN/sdmc:/switch/sporegram/cache"
+mkdir -p "$RUN/romfs:" "$RUN/sdmc:/switch/ayugram-nx/cache"
 for asset in NotoSans-Regular.ttf Telegram3DS-Bold.ttf Telegram3DS-Italic.ttf \
              Telegram3DS-Mono.ttf twemoji-17.pack; do
     ln -sf "$ROOT/assets/$asset" "$RUN/romfs:/$asset"

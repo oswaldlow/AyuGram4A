@@ -1,0 +1,60 @@
+// AyuGramNX — a minimal stand-in for Qt's QFile.
+//
+// The googlepinyin engine vendored here comes from Qt Virtual Keyboard, whose
+// patch 0004 switched dictionary loading from FILE* to QFile. This header
+// provides the handful of members that code calls, on top of stdio, so the
+// vendored sources stay byte-for-byte upstream and no Qt is linked.
+#pragma once
+
+#include <cstdio>
+#include <string>
+
+struct QIODevice {
+    enum OpenModeFlag { ReadOnly = 1 };
+};
+
+class QString {
+   public:
+    static QString fromUtf8(const char* s) { QString q; q.value_ = s ? s : ""; return q; }
+    const std::string& std() const { return value_; }
+
+   private:
+    std::string value_;
+};
+
+class QFile {
+   public:
+    QFile() = default;
+    explicit QFile(const QString& name) : name_(name.std()) {}
+    ~QFile() { close(); }
+    QFile(const QFile&) = delete;
+    QFile& operator=(const QFile&) = delete;
+
+    bool open(int /*mode*/) {
+        close();
+        file_ = std::fopen(name_.c_str(), "rb");
+        owned_ = true;
+        return file_ != nullptr;
+    }
+    // Opening from a descriptor is the Android asset path; it is not used on
+    // the Switch, where the dictionary is a romfs file opened by name.
+    bool open(int /*fd*/, int /*mode*/) { return false; }
+    void close() {
+        if (file_ && owned_) std::fclose(file_);
+        file_ = nullptr;
+    }
+    long long read(char* data, long long size) {
+        if (!file_) return -1;
+        return static_cast<long long>(
+            std::fread(data, 1, static_cast<std::size_t>(size), file_));
+    }
+    bool seek(long long offset) {
+        return file_ && std::fseek(file_, static_cast<long>(offset), SEEK_SET) == 0;
+    }
+    long long pos() const { return file_ ? std::ftell(file_) : 0; }
+
+   private:
+    std::string name_;
+    std::FILE* file_ = nullptr;
+    bool owned_ = false;
+};

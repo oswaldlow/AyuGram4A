@@ -1,4 +1,5 @@
 #include "tg3ds/app/controller.hpp"
+#include "ayu/ayu.hpp"
 #include "tg3ds/mtproto/tl.hpp"
 #include <algorithm>
 
@@ -54,7 +55,8 @@ void AppController::reconcile_outgoing_context() {
 void AppController::dispatch_activity(const ui::UiAction& a) {
     reconcile_outgoing_context();
     if (a.account_id != session_.user_id || session_.user_id <= 0) return;
-    if (a.value == 0) { activity_wanted_ = {}; return; }
+    // AyuGram ghost mode: no "typing…", no "recording voice…".
+    if (a.value == 0 || !ayu::config().send_typing_packets) { activity_wanted_ = {}; return; }
     if (!foreground_ || !model_.chat_open || !model_.can_compose ||
         a.dialog_index != model_.selected_dialog || a.dialog_index >= model_.dialogs.size() ||
         a.dialog_id != model_.dialogs[a.dialog_index].id || a.topic_id != model_.active_topic_id ||
@@ -89,6 +91,9 @@ void AppController::dispatch_content_receipt(const ui::UiAction& a) {
     const auto peer = peer_for_dialog(a.dialog_index);
     if (peer.kind == mtproto::ApiPeerKind::Self ||
         (peer.kind == mtproto::ApiPeerKind::User && peer.user_id == session_.user_id)) return;
+    // AyuGram ghost mode: a played voice message stays "unplayed" for its
+    // sender, as a read message stays unread.
+    if (!ayu::config().send_read_packets) return;
     const auto m = std::find_if(model_.messages.begin(), model_.messages.end(), [&](const auto& message) {
         return message.id == a.value && !message.outgoing && message.state == MessageState::Confirmed &&
             message.media.kind == MediaKind::Voice && message.media.local_path == a.path && !a.path.empty();
@@ -125,7 +130,8 @@ void AppController::pump_outgoing_status(std::int64_t now) {
         model_.phase == AppPhase::SessionRevoked || model_.logout_pending ||
         flood_wait_until_us_ > platform::unix_time_microseconds()) return;
     std::string error;
-    const bool online = foreground_ && (native_input_ ||
+    // AyuGram ghost mode: the account reports offline, always.
+    const bool online = ayu::config().send_online_packets && foreground_ && (native_input_ ||
         (last_interaction_us_ > 0 && now - last_interaction_us_ < 60 * kSecond));
     if (online_known_ && online != online_sent_ && !online_request_) online_due_us_ = 0;
     if (outgoing_enabled_ && !online_request_ && now >= online_due_us_ &&

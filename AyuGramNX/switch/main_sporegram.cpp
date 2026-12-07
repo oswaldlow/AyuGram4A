@@ -22,6 +22,8 @@
 #include <string>
 #include <vector>
 
+#include "ayu/ayu.hpp"
+#include "ime/input_method.hpp"
 #include "tg3ds/app/controller.hpp"
 #include "tg3ds/client_credentials.hpp"
 #include "tg3ds/mtproto/crypto.hpp"
@@ -38,7 +40,7 @@
 
 namespace {
 
-constexpr const char* kDataDir = "sdmc:/switch/sporegram";
+constexpr const char* kDataDir = "sdmc:/switch/ayugram-nx";
 
 // ── Several accounts ────────────────────────────────────────────────────────
 //
@@ -51,7 +53,7 @@ constexpr const char* kDataDir = "sdmc:/switch/sporegram";
 // the controller, which is a fresh connection and a fresh model; two live
 // controllers would mean two MTProto sessions on a console whose heap is
 // already the tight resource here.
-constexpr const char* kActiveFile = "sdmc:/switch/sporegram/active-account";
+constexpr const char* kActiveFile = "sdmc:/switch/ayugram-nx/active-account";
 constexpr int kMaxAccounts = 4;
 
 int read_active_account() {
@@ -83,7 +85,7 @@ std::string account_dir(int account) {
 // document, the dialog backup, its own error log. Pointing that one path at a
 // subdirectory keeps all of them out of the folder the user actually opens,
 // which otherwise fills with dozens of runtime-state.tgs.* files.
-constexpr const char* kCacheDir = "sdmc:/switch/sporegram/cache";
+constexpr const char* kCacheDir = "sdmc:/switch/ayugram-nx/cache";
 std::string session_path_for(int account) {
     return account_dir(account) + "/session.tgs";
 }
@@ -140,13 +142,13 @@ void write_account_card(int account, const std::string& name) {
 // account it is registered to is still ours. Each user brings their own from
 // https://my.telegram.org/apps in a file they own:
 //
-//     sdmc:/switch/sporegram/api.txt
+//     sdmc:/switch/ayugram-nx/api.txt
 //
 // The shapes that file can take are `parse_credentials`' business, and the host
 // suite covers them. This half only reads the bytes, and writes a commented
 // template when there is nothing there — typing a file from scratch on a
 // console is the step people give up at.
-constexpr const char* kCredentialsFile = "sdmc:/switch/sporegram/api.txt";
+constexpr const char* kCredentialsFile = "sdmc:/switch/ayugram-nx/api.txt";
 
 constexpr const char* kCredentialsTemplate =
     "# Sporegram needs its own Telegram application credentials.\n"
@@ -373,6 +375,15 @@ int main(int, char**) {
     // text, which reads as a broken renderer rather than a missing file.
     if (R_FAILED(romfsInit())) return EXIT_FAILURE;
 
+    // AyuGram NX: ghost mode, saved history and filters, and where the
+    // keyboard's dictionaries are. mkdir first: the settings file is the
+    // first thing written on a fresh card.
+    mkdir(kDataDir, 0777);
+    ayu::load_config(std::string(kDataDir) + "/ayugram.ini");
+    sporegram::ime::set_data_paths("romfs:/ime/dict_pinyin.dat",
+                                   std::string(kDataDir) + "/pinyin_user.dat",
+                                   "romfs:/ime/SKK-JISYO.L.utf8");
+
     // Before the controller exists, because the first thing it does is read
     // the session. A console that will not give up its serial simply keeps the
     // old plaintext behaviour rather than failing to start — losing the ability
@@ -469,7 +480,7 @@ int main(int, char**) {
     // the same file.
     {
         tg3ds::platform::ProxyConfig proxy;
-        if (tg3ds::platform::load_proxy_file("sdmc:/switch/sporegram/proxy.txt",
+        if (tg3ds::platform::load_proxy_file("sdmc:/switch/ayugram-nx/proxy.txt",
                                              proxy)) {
             tg3ds::platform::set_proxy(proxy);
             sporegram::log::line("proxy: " +

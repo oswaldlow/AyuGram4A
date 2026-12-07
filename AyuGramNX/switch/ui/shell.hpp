@@ -599,7 +599,9 @@ class Shell {
     // focus". Two buttons, two meanings, on every screen.
     enum class ActionKind { OpenPhoto, Play, Transcribe, Reveal, Reply, React,
                             Edit, Delete, Forward, Retry, Drop, Link,
-                            BotButton };
+                            BotButton,
+                            // AyuGram NX: the saved earlier texts of a message.
+                            EditHistory };
     // One entry of the Y menu. A bot button is an action of the focused
     // message like any other, so it belongs here rather than in a focus mode
     // of its own — and `index` is what tells one button from another.

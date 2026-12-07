@@ -1,5 +1,11 @@
 #!/bin/bash
-# Build Sporegram: our own Switch interface on AAhead's transport and app layer.
+# Build AyuGram NX — AyuGram for Nintendo Switch.
+#
+# AyuGram NX is Sporegram (the Switch Telegram client, itself built on AAhead's
+# 3DS transport and app layer) with AyuGram4A's features ported in — ghost
+# mode, saved deleted/edited messages, regex filters (source/ayu) — and an
+# on-screen keyboard with Chinese and Japanese input methods (switch/ime) in
+# place of the console's own keyboard.
 #
 # What is linked and what is not is the whole point of this script:
 #
@@ -34,8 +40,8 @@ export PKG_CONFIG_LIBDIR=$PORTLIBS/lib/pkgconfig
 # The repository root, mounted at /project. In the working tree this port grew
 # in, the sources sat one level down in `upstream-aahead/` beside the script;
 # in the published repository they are the repository.
-ROOT=/project
-OUT=/project/build-sporegram
+ROOT=${ROOT:-/project}
+OUT=${OUT:-$ROOT/build-ayugram-nx}
 TOOLCHAIN=$DEVKITPRO/cmake/Switch.cmake
 mkdir -p "$OUT/obj"
 
@@ -68,6 +74,7 @@ FFMPEG_LIBS=$(pkg-config --static --libs libavformat libavcodec libavutil libsws
 INCLUDES="
 -I$ROOT/include
 -I$ROOT/switch
+-I$ROOT/vendor/googlepinyin/compat
 -I$ROOT/vendor/stb_image
 -I$ROOT/vendor/libwebp/src
 -I$ROOT/vendor/thorvg/inc
@@ -84,7 +91,7 @@ $SDL_CFLAGS
 # A compiled-in api_hash is a plain 32-character string in the NRO: `strings`
 # finds it in one pass, and then the key belongs to whoever downloaded the file
 # while the account it is registered to is still ours. A released build reads
-# them at run time from sdmc:/switch/sporegram/api.txt instead, so each user
+# them at run time from sdmc:/switch/ayugram-nx/api.txt instead, so each user
 # brings their own.
 #
 # Baking them in is opt-in and deliberately awkward, because the documented
@@ -100,7 +107,7 @@ if [ "${SPOREGRAM_BAKE_CREDENTIALS:-0}" = "1" ]; then
     DEFINES="$DEFINES -DTG3DS_API_ID=$TELEGRAM_API_ID -DTG3DS_API_HASH=\"$TELEGRAM_API_HASH\""
     echo "credentials: BAKED IN — this binary must not be published"
 else
-    echo "credentials: runtime (sdmc:/switch/sporegram/api.txt)"
+    echo "credentials: runtime (sdmc:/switch/ayugram-nx/api.txt)"
 fi
 
 # `needs_rebuild` compares timestamps, not compiler flags. Left alone, a release
@@ -140,7 +147,8 @@ APP_STATE="draft_editor draft_store local_store edit_entities preferences recent
 
 collect_sources() {
     for f in "$ROOT"/source/*.cpp "$ROOT"/source/mtproto/*.cpp \
-             "$ROOT"/source/app/*.cpp "$ROOT"/source/platform/*.cpp; do
+             "$ROOT"/source/app/*.cpp "$ROOT"/source/platform/*.cpp \
+             "$ROOT"/source/ayu/*.cpp "$ROOT"/switch/ime/*.cpp; do
         case "$f" in */source/main.cpp) continue ;; esac
         echo "$f"
     done
@@ -157,6 +165,7 @@ collect_sources() {
     done
     echo "$ROOT/switch/calls/device.cpp"
     echo "$ROOT/switch/ui/album.cpp"
+    echo "$ROOT/switch/ui/ayu_views.cpp"
     echo "$ROOT/switch/ui/composer.cpp"
     echo "$ROOT/switch/ui/draw.cpp"
     echo "$ROOT/switch/ui/keyboard.cpp"
@@ -169,6 +178,15 @@ collect_sources() {
     echo "$ROOT/switch/ui/voice_recorder.cpp"
     echo "$ROOT/switch/ui/webm.cpp"
     echo "$ROOT/switch/main_sporegram.cpp"
+}
+
+# Google Pinyin IME (AOSP, Apache-2.0, via Qt Virtual Keyboard). 2009-era C++:
+# built as gnu++11, and without the dictionary builder, which is a host tool.
+collect_vendor_sources() {
+    for f in "$ROOT"/vendor/googlepinyin/share/*.cpp; do
+        case "$f" in */dictbuilder.cpp) continue ;; esac
+        echo "$f"
+    done
 }
 
 needs_rebuild() {
@@ -238,7 +256,35 @@ build() {
             grep -m3 -E "error:" "$obj.log" | sed 's/^/       /'
         fi
     done
-    [ "$failed" -eq 0 ] || { echo; echo "$failed file(s) failed"; exit 1; }
+    for src in $(collect_vendor_sources); do
+        local rel=${src#"$ROOT"/}
+        local obj="$OUT/obj/$(echo "$rel" | tr '/' '_').o"
+        if ! needs_rebuild "$obj" "$src"; then
+            objects="$objects $obj"
+            continue
+        fi
+        rebuilt=$((rebuilt + 1))
+        if $CXX -std=gnu++11 -O2 -g0 -MMD -MF "$obj.d" $ARCH_FLAGS \
+                -I"$ROOT/vendor/googlepinyin/compat" -w \
+                -c "$src" -o "$obj" 2>"$obj.log"; then
+            objects="$objects $obj"
+        else
+            failed=$((failed + 1))
+            echo "  FAIL $rel"
+            grep -m3 -E "error:" "$obj.log" | sed 's/^/       /'
+        fi
+    done
+    if [ "$failed" -ne 0 ]; then
+        echo; echo "$failed file(s) failed"
+        # The full log of every failure, for CI where there is no shell to
+        # go and look.
+        for log in "$OUT"/obj/*.log; do
+            if [ -s "$log" ] && grep -q "error" "$log"; then
+                echo "=== $log"; head -80 "$log"
+            fi
+        done
+        exit 1
+    fi
     echo "  $(echo $objects | wc -w) objects ($rebuilt rebuilt)"
 
     log "linking"
@@ -252,8 +298,8 @@ build() {
         $FFMPEG_LIBS \
         -lopusfile -lopus -lmpg123 -lvorbisidec -logg \
         -lmbedtls -lmbedx509 -lmbedcrypto -lz -lnx \
-        -o "$OUT/sporegram.elf"
-    echo "  $(ls -la "$OUT/sporegram.elf" | awk '{print $5}') bytes"
+        -o "$OUT/ayugram-nx.elf"
+    echo "  $(ls -la "$OUT/ayugram-nx.elf" | awk '{print $5}') bytes"
 }
 
 # Fonts plus the emoji pack. The pack (format TG3EMJ1) is a 188 KB index over
@@ -273,6 +319,11 @@ romfs() {
                  twemoji-17.pack; do
         cp "$ROOT/assets/$asset" "$OUT/romfs/"
     done
+    # The keyboard's dictionaries: Google Pinyin's system dictionary and
+    # SKK-JISYO.L (converted to UTF-8; see vendor/skk-jisyo/README.md).
+    mkdir -p "$OUT/romfs/ime"
+    cp "$ROOT/vendor/googlepinyin/data/dict_pinyin.dat" "$OUT/romfs/ime/"
+    cp "$ROOT/vendor/skk-jisyo/SKK-JISYO.L.utf8" "$OUT/romfs/ime/"
     echo "  $(du -sh "$OUT/romfs" | cut -f1)"
 }
 
@@ -284,10 +335,10 @@ package() {
         "$ROOT/include/tg3ds/app_identity.hpp")
     [ -n "$version" ] || { echo "kVersionNumber not found" >&2; exit 1; }
     echo "  version $version"
-    nacptool --create "Sporegram" "fungalsores" "$version" "$OUT/sporegram.nacp"
-    elf2nro "$OUT/sporegram.elf" "$OUT/sporegram.nro" \
-            --icon=$ROOT/assets/icon.jpg \
-            --nacp="$OUT/sporegram.nacp" \
+    nacptool --create "AyuGram NX" "AyuGram NX contributors" "$version" "$OUT/ayugram-nx.nacp"
+    elf2nro "$OUT/ayugram-nx.elf" "$OUT/ayugram-nx.nro" \
+            --icon=$ROOT/assets/ayugram-nx-icon.jpg \
+            --nacp="$OUT/ayugram-nx.nacp" \
             --romfsdir="$OUT/romfs"
     # Also at the project root, which is where the NRO gets picked up from to
     # go on the card. It used to be copied there by hand, and the moment that
@@ -295,8 +346,8 @@ package() {
     # the one in build-sporegram — so the console was running a different
     # binary than the one just built. One copy, done by the build, cannot
     # drift.
-    cp "$OUT/sporegram.nro" /project/sporegram.nro
-    ls -la "$OUT/sporegram.nro" /project/sporegram.nro
+    cp "$OUT/ayugram-nx.nro" "$ROOT/ayugram-nx.nro"
+    ls -la "$OUT/ayugram-nx.nro" "$ROOT/ayugram-nx.nro"
 }
 
 case "${1:-all}" in

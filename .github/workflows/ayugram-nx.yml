@@ -1,0 +1,76 @@
+name: AyuGram NX (Nintendo Switch)
+
+on:
+  push:
+    paths:
+      - 'AyuGramNX/**'
+      - '.github/workflows/ayugram-nx.yml'
+  pull_request:
+    paths:
+      - 'AyuGramNX/**'
+      - '.github/workflows/ayugram-nx.yml'
+  workflow_dispatch:
+
+jobs:
+  # The keyboard's input methods, run on the PC against the real dictionaries.
+  ime-host-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: AyuGramNX
+      - name: Build and run the IME test
+        working-directory: AyuGramNX
+        run: |
+          set -e
+          g++ -std=gnu++17 -O1 -g -Wall -Iswitch -Ivendor/googlepinyin/compat \
+            -c switch/ime/input_method.cpp switch/ime/pinyin_engine.cpp \
+               switch/ime/japanese_engine.cpp tests/ime_host_test.cpp
+          for f in vendor/googlepinyin/share/*.cpp; do
+            case "$f" in */dictbuilder.cpp) continue ;; esac
+            g++ -std=gnu++11 -O1 -g -w -Ivendor/googlepinyin/compat -c "$f" -o "gp_$(basename "$f" .cpp).o"
+          done
+          g++ -o ime_host_test *.o -lpthread
+          ./ime_host_test vendor/googlepinyin/data/dict_pinyin.dat vendor/skk-jisyo/SKK-JISYO.L.utf8
+
+  nro:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            AyuGramNX
+            .gitmodules
+
+      # Only the Switch port's submodules; the Android tree's private one is
+      # not needed (and not reachable) here.
+      - name: Fetch AyuGram NX submodules
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 \
+            AyuGramNX/vendor/Universal-Core AyuGramNX/vendor/libwebp AyuGramNX/vendor/thorvg
+
+      - name: Install build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake ninja-build python3 >/dev/null
+          dkp-pacman -Syu --noconfirm --needed \
+            switch-sdl2 switch-freetype switch-harfbuzz switch-mbedtls \
+            switch-libopus switch-opusfile switch-libogg switch-mpg123 \
+            switch-libvorbisidec switch-zlib switch-pkg-config switch-ffmpeg \
+            switch-curl switch-libpng switch-libjpeg-turbo switch-bzip2 switch-libwebp
+
+      - name: Build ayugram-nx.nro
+        env:
+          ROOT: ${{ github.workspace }}/AyuGramNX
+          JOBS: 4
+        run: bash AyuGramNX/scripts/build-ayugram-nx.sh all
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ayugram-nx
+          path: AyuGramNX/ayugram-nx.nro
+          if-no-files-found: error
